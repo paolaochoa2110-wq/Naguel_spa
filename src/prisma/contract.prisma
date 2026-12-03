@@ -1,0 +1,279 @@
+// use prisma-8
+// Contract inferred from the live database schema. Edit as needed, then run `prisma contract emit`.
+
+namespace public {
+  model Clients {
+    id           Int                                         @id(map: "clients_pkey") @default(autoincrement())
+    firstName    String(storage: varchar, length: 25)        @map("first_name")
+    lastName     String(storage: varchar, length: 25)        @map("last_name")
+    phone        String(storage: varchar, length: 20)?
+    email        String(storage: varchar, length: 50)?
+    address      String?
+    clientType   pg.enum(ClientType)?                        @default("new") @map("client_type")
+    notes        String?
+    registeredAt DateTime(storage: timestamp, precision: 6)? @default(now()) @map("registered_at")
+    appointments Appointments[]
+    invoices     Invoices[]
+
+    @@map("clients")
+  }
+
+  model Roles {
+    id          Int                                  @id(map: "roles_pkey") @default(autoincrement())
+    name        String(storage: varchar, length: 25)
+    description String?
+    users       Users[]
+
+    @@map("roles")
+  }
+
+  model Users {
+    id             Int                                         @id(map: "users_pkey") @default(autoincrement())
+    roleId         Int                                         @map("role_id")
+    firstName      String(storage: varchar, length: 25)        @map("first_name")
+    lastName       String(storage: varchar, length: 25)        @map("last_name")
+    email          String(storage: varchar, length: 50)        @unique(map: "users_email_key")
+    password       String(storage: varchar, length: 255)
+    phone          String(storage: varchar, length: 20)?
+    status         pg.enum(UserStatus)?                        @default("active")
+    createdAt      DateTime(storage: timestamp, precision: 6)? @default(now()) @map("created_at")
+    appointments   Appointments[]
+    commissions    Commissions[]
+    invoices       Invoices[]
+    kardexes       Kardex[]
+    physicalCounts PhysicalCounts[]
+    role           Roles                                       @relation(fields: [roleId], references: [id], map: "users_role_id_fkey", index: false)
+
+    @@map("users")
+  }
+
+  model Appointments {
+    id                  Int                                         @id(map: "appointments_pkey") @default(autoincrement())
+    clientId            Int                                         @map("client_id")
+    employeeId          Int                                         @map("employee_id")
+    appointmentDatetime DateTime(storage: timestamp, precision: 6)  @map("appointment_datetime")
+    status              pg.enum(AppointmentStatus)?                 @default("pending")
+    location            String(storage: varchar, length: 30)
+    homeAddress         String?                                     @map("home_address")
+    notes               String?
+    createdAt           DateTime(storage: timestamp, precision: 6)? @default(now()) @map("created_at")
+    appointmentServices AppointmentServices[]
+    invoices            Invoices[]
+    client              Clients                                     @relation(fields: [clientId], references: [id], map: "appointments_client_id_fkey", index: false)
+    employee            Users                                       @relation(fields: [employeeId], references: [id], map: "appointments_employee_id_fkey", index: false)
+
+    @@map("appointments")
+  }
+
+  model ServiceCategories {
+    id          Int                                   @id(map: "service_categories_pkey") @default(autoincrement())
+    name        String(storage: varchar, length: 100)
+    description String?
+    services    Services[]
+
+    @@map("service_categories")
+  }
+
+  model Services {
+    id                  Int                                  @id(map: "services_pkey") @default(autoincrement())
+    categoryId          Int                                  @map("category_id")
+    name                String(storage: varchar, length: 50)
+    description         String?
+    durationMinutes     Int                                  @map("duration_minutes")
+    price               Decimal(precision: 10, scale: 2)
+    availability        pg.enum(AvailabilityStatus)?         @default("available")
+    appointmentServices AppointmentServices[]
+    invoiceDetails      InvoiceDetails[]
+    serviceKits         ServiceKits[]
+    category            ServiceCategories                    @relation(fields: [categoryId], references: [id], map: "services_category_id_fkey", index: false)
+
+    @@map("services")
+  }
+
+  model AppointmentServices {
+    id            Int                              @id(map: "appointment_services_pkey") @default(autoincrement())
+    appointmentId Int                              @map("appointment_id")
+    serviceId     Int                              @map("service_id")
+    appliedPrice  Decimal(precision: 10, scale: 2) @map("applied_price")
+    appointment   Appointments                     @relation(fields: [appointmentId], references: [id], map: "appointment_services_appointment_id_fkey", index: false)
+    service       Services                         @relation(fields: [serviceId], references: [id], map: "appointment_services_service_id_fkey", index: false)
+
+    @@map("appointment_services")
+  }
+
+  model Invoices {
+    id             Int                                        @id(map: "invoices_pkey") @default(autoincrement())
+    appointmentId  Int                                        @map("appointment_id")
+    clientId       Int                                        @map("client_id")
+    userId         Int                                        @map("user_id")
+    issuedAt       DateTime(storage: timestamp, precision: 6) @default(now()) @map("issued_at")
+    subtotal       Decimal(precision: 10, scale: 2)
+    tax            Decimal(precision: 10, scale: 2)
+    total          Decimal(precision: 10, scale: 2)
+    paymentMethod  pg.enum(PaymentMethod)?                    @default("card") @map("payment_method")
+    commissions    Commissions[]
+    invoiceDetails InvoiceDetails[]
+    appointment    Appointments                               @relation(fields: [appointmentId], references: [id], map: "invoices_appointment_id_fkey", index: false)
+    client         Clients                                    @relation(fields: [clientId], references: [id], map: "invoices_client_id_fkey", index: false)
+    user           Users                                      @relation(fields: [userId], references: [id], map: "invoices_user_id_fkey", index: false)
+
+    @@map("invoices")
+  }
+
+  model Commissions {
+    id               Int                                        @id(map: "commissions_pkey") @default(autoincrement())
+    employeeId       Int                                        @map("employee_id")
+    invoiceId        Int                                        @map("invoice_id")
+    commissionAmount Decimal(precision: 10, scale: 2)           @map("commission_amount")
+    createdAt        DateTime(storage: timestamp, precision: 6) @map("created_at")
+    status           pg.enum(PaymentStatus)?                    @default("pending")
+    employee         Users                                      @relation(fields: [employeeId], references: [id], map: "commissions_employee_id_fkey", index: false)
+    invoice          Invoices                                   @relation(fields: [invoiceId], references: [id], map: "commissions_invoice_id_fkey", index: false)
+
+    @@map("commissions")
+  }
+
+  model Suppliers {
+    id              Int                                   @id(map: "suppliers_pkey") @default(autoincrement())
+    name            String(storage: varchar, length: 50)
+    contactName     String(storage: varchar, length: 50)? @map("contact_name")
+    phone           String(storage: varchar, length: 20)?
+    email           String(storage: varchar, length: 50)?
+    address         String?
+    leadTimeDays    Int                                   @default(3) @map("lead_time_days")
+    safetyStockDays Int                                   @default(2) @map("safety_stock_days")
+    products        Products[]
+
+    @@map("suppliers")
+  }
+
+  model Products {
+    id               Int                                  @id(map: "products_pkey") @default(autoincrement())
+    supplierId       Int                                  @map("supplier_id")
+    barcode          String(storage: varchar, length: 50) @unique(map: "products_barcode_key")
+    name             String(storage: varchar, length: 50)
+    description      String?
+    purchaseUnit     String(storage: varchar, length: 20) @default("box") @map("purchase_unit")
+    consumptionUnit  String(storage: varchar, length: 20) @default("unit") @map("consumption_unit")
+    conversionFactor Decimal(precision: 10, scale: 2)     @default(1) @map("conversion_factor")
+    allowsDecimals   Boolean                              @default(false) @map("allows_decimals")
+    purchasePrice    Decimal(precision: 10, scale: 2)     @map("purchase_price")
+    salePrice        Decimal(precision: 10, scale: 2)     @map("sale_price")
+    invoiceDetails   InvoiceDetails[]
+    kardexes         Kardex[]
+    physicalCounts   PhysicalCounts[]
+    serviceKits      ServiceKits[]
+    supplier         Suppliers                            @relation(fields: [supplierId], references: [id], map: "products_supplier_id_fkey", index: false)
+
+    @@map("products")
+  }
+
+  model InvoiceDetails {
+    id        Int                              @id(map: "invoice_details_pkey") @default(autoincrement())
+    invoiceId Int                              @map("invoice_id")
+    serviceId Int                              @map("service_id")
+    productId Int                              @map("product_id")
+    quantity  Decimal(precision: 10, scale: 2) @default(1)
+    unitPrice Decimal(precision: 10, scale: 2) @map("unit_price")
+    subtotal  Decimal(precision: 10, scale: 2)
+    invoice   Invoices                         @relation(fields: [invoiceId], references: [id], map: "invoice_details_invoice_id_fkey", index: false)
+    product   Products                         @relation(fields: [productId], references: [id], map: "invoice_details_product_id_fkey", index: false)
+    service   Services                         @relation(fields: [serviceId], references: [id], map: "invoice_details_service_id_fkey", index: false)
+
+    @@map("invoice_details")
+  }
+
+  model Kardex {
+    id                Int                                        @id(map: "kardex_pkey") @default(autoincrement())
+    productId         Int                                        @map("product_id")
+    userId            Int                                        @map("user_id")
+    createdAt         DateTime(storage: timestamp, precision: 6) @default(now()) @map("created_at")
+    movementType      pg.enum(KardexMovementType)                @map("movement_type")
+    referenceDocument String(storage: varchar, length: 50)       @map("reference_document")
+    quantity          Decimal(precision: 10, scale: 2)
+    unitCost          Decimal(precision: 10, scale: 2)           @map("unit_cost")
+    notes             String?
+    product           Products                                   @relation(fields: [productId], references: [id], map: "kardex_product_id_fkey", index: "kardex_product_id_created_at_idx")
+    user              Users                                      @relation(fields: [userId], references: [id], map: "kardex_user_id_fkey", index: false)
+
+    @@index([productId, createdAt], map: "kardex_product_id_created_at_idx")
+    @@index([referenceDocument, productId, movementType], map: "uq_doc_prod_type", unique: true)
+    @@map("kardex")
+  }
+
+  model PhysicalCounts {
+    id                   Int                                        @id(map: "physical_counts_pkey") @default(autoincrement())
+    recordCode           String(storage: varchar, length: 30)       @unique(map: "physical_counts_record_code_key") @map("record_code")
+    productId            Int                                        @map("product_id")
+    userId               Int                                        @map("user_id")
+    snapshotAt           DateTime(storage: timestamp, precision: 6) @map("snapshot_at")
+    systemSnapshotStock  Decimal(precision: 10, scale: 2)           @map("system_snapshot_stock")
+    physicalCountedStock Decimal(precision: 10, scale: 2)           @map("physical_counted_stock")
+    adjustmentDifference Decimal(precision: 10, scale: 2)           @map("adjustment_difference")
+    product              Products                                   @relation(fields: [productId], references: [id], map: "physical_counts_product_id_fkey", index: false)
+    user                 Users                                      @relation(fields: [userId], references: [id], map: "physical_counts_user_id_fkey", index: false)
+
+    @@map("physical_counts")
+  }
+
+  model ServiceKits {
+    id               Int                              @id(map: "service_kits_pkey") @default(autoincrement())
+    serviceId        Int                              @map("service_id")
+    productId        Int                              @map("product_id")
+    consumedQuantity Decimal(precision: 10, scale: 2) @map("consumed_quantity")
+    product          Products                         @relation(fields: [productId], references: [id], map: "service_kits_product_id_fkey", index: false)
+    service          Services                         @relation(fields: [serviceId], references: [id], map: "service_kits_service_id_fkey", index: "service_kits_service_id_product_id_idx")
+
+    @@index([serviceId, productId], map: "service_kits_service_id_product_id_idx", unique: true)
+    @@map("service_kits")
+  }
+
+  native_enum AppointmentStatus {
+    pending = "pending"
+    completed = "completed"
+    cancelled = "cancelled"
+    @@map("appointment_status")
+  }
+
+  native_enum AvailabilityStatus {
+    available = "available"
+    unavailable = "unavailable"
+    @@map("availability_status")
+  }
+
+  native_enum ClientType {
+    new = "new"
+    recurring = "recurring"
+    @@map("client_type")
+  }
+
+  native_enum KardexMovementType {
+    supplier_purchase = "supplier_purchase"
+    direct_sale = "direct_sale"
+    service_consumption = "service_consumption"
+    inventory_count_adjustment = "inventory_count_adjustment"
+    product_return = "product_return"
+    @@map("kardex_movement_type")
+  }
+
+  native_enum PaymentMethod {
+    cash = "cash"
+    card = "card"
+    transfer = "transfer"
+    @@map("payment_method")
+  }
+
+  native_enum PaymentStatus {
+    pending = "pending"
+    paid = "paid"
+    @@map("payment_status")
+  }
+
+  native_enum UserStatus {
+    active = "active"
+    inactive = "inactive"
+    deleted = "deleted"
+    suspended = "suspended"
+    @@map("user_status")
+  }
+}
